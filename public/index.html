@@ -1,0 +1,1727 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mood tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=PT+Mono&family=Special+Elite&family=Noto+Serif+KR:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  /* ===== 1. Vintage theme: colors, fonts (CSS variables) ===== */
+  :root {
+    /* aged paper and ink */
+    --bg: #efe3c8;
+    --panel: #f7eed9;
+    --ink: #2b2118;
+    --muted: #6a5a44;
+    --line: #b8a27b;
+    --accent: #9c3b2e;     /* stamp red */
+    --focus: #7a2a1f;
+    --grain: .55;          /* strength of the paper texture */
+
+    /* 5 mood colors: muted, printed-ink look */
+    --m1: #5e4670;  --on-m1: #f7eed9;   /* plum */
+    --m2: #4f7388;  --on-m2: #f7eed9;   /* dusty blue */
+    --m3: #a3b07f;  --on-m3: #2b2118;   /* sage */
+    --m4: #dcae3c;  --on-m4: #2b2118;   /* mustard */
+    --m5: #b84a28;  --on-m5: #f7eed9;   /* brick */
+
+    --display: "Playfair Display", "Noto Serif KR", "Old Standard TT", Georgia, "Times New Roman", serif;
+    --body: "PT Serif", "Noto Serif KR", Georgia, "Times New Roman", serif;
+    --type: "Special Elite", "PT Mono", "Noto Serif KR", "Courier New", monospace; /* typewriter */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      /* "lamp-lit study": dark brown paper */
+      --bg: #1c1812;
+      --panel: #262017;
+      --ink: #eadfc6;
+      --muted: #b3a283;
+      --line: #4d4130;
+      --accent: #e0846d;
+      --focus: #f0b8a8;
+      --grain: .2;
+
+      --m1: #8c6fa6;  --on-m1: #1c1812;
+      --m2: #6f9bb3;  --on-m2: #1c1812;
+      --m3: #a3b07f;  --on-m3: #1c1812;
+      --m4: #e0b445;  --on-m4: #1c1812;
+      --m5: #d9663c;  --on-m5: #1c1812;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    /* soft dark edges, like an old page */
+    background-image: radial-gradient(ellipse at 50% 0%, transparent 45%, rgba(90, 55, 20, .16) 100%);
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.55;
+  }
+  /* paper grain: a tiny noise image drawn with SVG, laid over the whole page */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: var(--grain);
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .36  0 0 0 0 .27  0 0 0 0 .15  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  button { font-family: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  /* ===== 2. Page layout ===== */
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 36px 20px 64px;
+  }
+  .head-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  header h1 {
+    margin: 0 0 6px;
+    font-family: var(--display);
+    font-weight: 900;
+    font-size: clamp(2.2rem, 6vw, 3.6rem);
+    line-height: 1.05;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+  }
+  header p {
+    margin: 0 0 16px;
+    color: var(--muted);
+    font-style: italic;
+  }
+  /* double rule with a small red diamond, like a newspaper masthead */
+  .masthead-rule {
+    position: relative;
+    height: 7px;
+    margin: 0 0 30px;
+    border-top: 3px solid var(--ink);
+    border-bottom: 1px solid var(--ink);
+  }
+  .masthead-rule::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 11px;
+    height: 11px;
+    background: var(--accent);
+    border: 3px solid var(--bg);
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+
+  /* Language switch: three small stamps in a row */
+  .lang-switch {
+    display: flex;
+    flex-shrink: 0;
+    transform: rotate(-2deg);
+  }
+  .lang-switch button {
+    min-width: 40px;
+    padding: 6px 10px;
+    margin-left: -2px;
+    font-family: var(--type);
+    font-size: .85rem;
+    letter-spacing: .06em;
+    color: var(--accent);
+    background: transparent;
+    border: 2px solid var(--accent);
+    cursor: pointer;
+  }
+  .lang-switch button:first-child { margin-left: 0; border-radius: 3px 0 0 3px; }
+  .lang-switch button:last-child { border-radius: 0 3px 3px 0; }
+  .lang-switch button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .lang-switch button[aria-pressed="true"] { color: var(--panel); background: var(--accent); }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
+
+  /* Cards: printed with a heavy outer border, a thin inner rule and an offset shadow */
+  .panel {
+    position: relative;
+    background: var(--panel);
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    padding: 24px;
+    box-shadow: 5px 5px 0 color-mix(in srgb, var(--ink) 20%, transparent);
+    outline: 1px solid var(--line);
+    outline-offset: -9px;
+  }
+  .panel + .panel { margin-top: 24px; }
+  h2 {
+    margin: 0 0 16px;
+    padding-bottom: 6px;
+    font-family: var(--display);
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+    border-bottom: 3px double var(--line);
+  }
+
+  /* ===== 3. Mood buttons (like small stamps) ===== */
+  .moods {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .mood-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 4px 10px;
+    background: transparent;
+    border: 2px solid var(--line);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: transform .12s, border-color .12s, background .12s;
+  }
+  .mood-btn .face { font-size: 1.8rem; line-height: 1; filter: sepia(.55) saturate(.85); }
+  .mood-btn .label {
+    font-family: var(--type);
+    font-size: .7rem;
+    color: var(--muted);
+    text-align: center;
+    letter-spacing: .02em;
+  }
+  .mood-btn:hover { transform: translateY(-2px); border-color: var(--ink); }
+  .mood-btn[aria-pressed="true"] { border-color: var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+  .mood-btn[aria-pressed="true"] .label { color: var(--ink); }
+  .mood-btn[data-mood="1"][aria-pressed="true"] { background: color-mix(in srgb, var(--m1) 35%, transparent); }
+  .mood-btn[data-mood="2"][aria-pressed="true"] { background: color-mix(in srgb, var(--m2) 35%, transparent); }
+  .mood-btn[data-mood="3"][aria-pressed="true"] { background: color-mix(in srgb, var(--m3) 45%, transparent); }
+  .mood-btn[data-mood="4"][aria-pressed="true"] { background: color-mix(in srgb, var(--m4) 45%, transparent); }
+  .mood-btn[data-mood="5"][aria-pressed="true"] { background: color-mix(in srgb, var(--m5) 35%, transparent); }
+
+  label.field, .field-title {
+    display: block;
+    margin-bottom: 6px;
+    font-family: var(--type);
+    font-size: .82rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  textarea {
+    width: 100%;
+    min-height: 92px;
+    resize: vertical;
+    padding: 10px 12px;
+    font: inherit;
+    color: var(--ink);
+    /* ruled notebook lines */
+    background-color: transparent;
+    background-image: repeating-linear-gradient(transparent 0 25px, color-mix(in srgb, var(--line) 55%, transparent) 25px 26px);
+    line-height: 26px;
+    border: 2px solid var(--line);
+    border-radius: 3px;
+  }
+  textarea:focus { border-color: var(--ink); }
+  .actions { display: flex; gap: 12px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+  .btn {
+    padding: 9px 18px;
+    font-family: var(--type);
+    font-size: .9rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--panel);
+    background: var(--ink);
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 3px 3px 0 var(--accent);
+    cursor: pointer;
+    transition: transform .1s, box-shadow .1s;
+  }
+  .btn:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--accent); }
+  .btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--accent); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; transform: none; }
+  .btn.ghost { color: var(--ink); background: transparent; border-color: var(--line); box-shadow: none; }
+  .btn.ghost:hover { border-color: var(--ink); transform: none; box-shadow: none; }
+  .status { font-family: var(--type); font-size: .85rem; color: var(--muted); min-height: 1.4em; }
+
+  /* ===== 4. Calendar ===== */
+  .cal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .cal-head h2 { margin: 0; padding: 0; border: none; font-size: 1.3rem; }
+  .nav-btn {
+    width: 38px;
+    height: 38px;
+    font-size: 1.1rem;
+    background: transparent;
+    border: 2px solid var(--line);
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .nav-btn:hover:not(:disabled) { border-color: var(--ink); }
+  .nav-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+  .calendar {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+  }
+  .dow {
+    padding-bottom: 4px;
+    text-align: center;
+    font-family: var(--type);
+    font-size: .75rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .day {
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font-family: var(--type);
+    font-size: .95rem;
+    background: color-mix(in srgb, var(--line) 28%, transparent);
+    border: 2px solid transparent;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .day.blank { background: none; border: none; cursor: default; }
+  .day:disabled { opacity: .35; cursor: not-allowed; }
+  .day[data-mood="1"] { background: var(--m1); color: var(--on-m1); }
+  .day[data-mood="2"] { background: var(--m2); color: var(--on-m2); }
+  .day[data-mood="3"] { background: var(--m3); color: var(--on-m3); }
+  .day[data-mood="4"] { background: var(--m4); color: var(--on-m4); }
+  .day[data-mood="5"] { background: var(--m5); color: var(--on-m5); }
+  .day.today { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+  .day.selected { border-color: var(--ink); box-shadow: 0 0 0 2px var(--panel) inset, 2px 2px 0 var(--ink); }
+
+  .legend {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+    font-family: var(--type);
+    font-size: .78rem;
+    color: var(--muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 14px; border-radius: 2px; display: inline-block; border: 1px solid var(--ink); }
+
+  /* ===== 5. Statistics ===== */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .stat {
+    padding: 10px 12px;
+    border: 1px solid var(--ink);
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--line) 15%, transparent);
+  }
+  .stat b {
+    display: block;
+    font-family: var(--display);
+    font-size: 1.7rem;
+    font-weight: 900;
+    line-height: 1.2;
+  }
+  .stat small { font-family: var(--type); font-size: .72rem; color: var(--muted); }
+
+  .bars { display: grid; gap: 8px; }
+  .bar-row {
+    display: grid;
+    grid-template-columns: 28px 1fr 28px;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--type);
+    font-size: .85rem;
+  }
+  .bar-track { height: 12px; border: 1px solid var(--ink); background: transparent; overflow: hidden; }
+  .bar-fill { height: 100%; width: 0; transition: width .3s; }
+  .bar-row span:last-child { text-align: right; color: var(--muted); }
+
+  /* ===== 6. History list (search + filter) ===== */
+  .history { margin-top: 24px; }
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .filters input, .filters select {
+    padding: 8px 12px;
+    font: inherit;
+    color: var(--ink);
+    background: transparent;
+    border: 2px solid var(--line);
+    border-radius: 3px;
+  }
+  .filters input:focus, .filters select:focus { border-color: var(--ink); }
+  .filters input { flex: 1; min-width: 200px; }
+  .history-count { margin: 0 0 8px; font-family: var(--type); font-size: .82rem; color: var(--muted); }
+  .entries {
+    list-style: none;
+    margin: 0;
+    padding: 0 4px 4px 0;
+    display: grid;
+    gap: 10px;
+    max-height: 420px;
+    overflow-y: auto;
+  }
+  /* each entry looks like an index card */
+  .entry {
+    width: 100%;
+    text-align: left;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 14px;
+    padding: 10px 14px;
+    background: color-mix(in srgb, var(--bg) 40%, var(--panel));
+    border: 1px solid var(--ink);
+    border-left: 8px solid var(--line);
+    border-radius: 2px;
+    box-shadow: 2px 2px 0 color-mix(in srgb, var(--ink) 18%, transparent);
+    cursor: pointer;
+  }
+  .entry:hover { background: color-mix(in srgb, var(--line) 22%, var(--panel)); }
+  .entry[data-mood="1"] { border-left-color: var(--m1); }
+  .entry[data-mood="2"] { border-left-color: var(--m2); }
+  .entry[data-mood="3"] { border-left-color: var(--m3); }
+  .entry[data-mood="4"] { border-left-color: var(--m4); }
+  .entry[data-mood="5"] { border-left-color: var(--m5); }
+  .entry-date { font-family: var(--display); font-weight: 700; }
+  .entry-mood { font-family: var(--type); font-size: .85rem; color: var(--muted); }
+  .entry-note {
+    grid-column: 1 / -1;
+    font-size: .92rem;
+    font-style: italic;
+    color: var(--muted);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .data-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .data-actions .btn { padding: 7px 14px; font-size: .8rem; }
+
+  /* ===== Reminder: looks like a telegram slip ===== */
+  .reminder {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-bottom: 24px;
+    background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+    border: 2px dashed var(--accent);
+    border-radius: 2px;
+  }
+  .reminder[hidden] { display: none; }
+  .reminder p { margin: 0; font-family: var(--type); font-size: .95rem; }
+  .reminder .btn { padding: 8px 14px; font-size: .8rem; }
+
+  /* ===== Tags ===== */
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .tag-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    font-family: var(--type);
+    font-size: .8rem;
+    background: transparent;
+    border: 2px solid var(--line);
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .tag-btn:hover { border-color: var(--muted); }
+  .tag-btn[aria-pressed="true"] {
+    border-color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+  .entry-tags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .entry-tag {
+    padding: 1px 9px;
+    font-family: var(--type);
+    font-size: .72rem;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+  }
+  .insight-hint { margin: 0 0 12px; }
+  .tag-row {
+    display: grid;
+    grid-template-columns: 120px 1fr 74px;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--type);
+    font-size: .85rem;
+  }
+  .tag-row.base { color: var(--muted); }
+  .tag-row span:last-child { text-align: right; color: var(--muted); }
+
+  /* ===== Yearly heatmap ===== */
+  .heat-panel { margin-top: 24px; }
+  .heat-scroll { overflow-x: auto; padding-bottom: 8px; }
+  .heat-wrap { width: max-content; }
+  .heat-months {
+    display: grid;
+    grid-auto-rows: 1rem;
+    column-gap: 3px;
+    margin-bottom: 4px;
+    font-family: var(--type);
+    font-size: .68rem;
+    color: var(--muted);
+  }
+  .heat-months span { white-space: nowrap; }
+  .heat-grid {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(7, 14px);
+    grid-auto-columns: 14px;
+    gap: 3px;
+  }
+  .heat-cell { border-radius: 1px; background: color-mix(in srgb, var(--line) 40%, transparent); }
+  .heat-cell.blank { background: none; }
+  .heat-cell.future { opacity: .35; }
+  .heat-cell.clickable { cursor: pointer; }
+  .heat-cell.today { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .heat-cell[data-mood="1"] { background: var(--m1); }
+  .heat-cell[data-mood="2"] { background: var(--m2); }
+  .heat-cell[data-mood="3"] { background: var(--m3); }
+  .heat-cell[data-mood="4"] { background: var(--m4); }
+  .heat-cell[data-mood="5"] { background: var(--m5); }
+
+  /* ===== 7. Charts ===== */
+  .chart-wrap { position: relative; height: 230px; }
+  .chart-empty { margin: 0; font-style: italic; color: var(--muted); font-size: .92rem; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="head-row">
+      <h1 data-i18n="appTitle"></h1>
+      <!-- Language switch (buttons are created by JavaScript) -->
+      <div class="lang-switch" id="lang-switch" role="group" data-i18n-aria="langGroup"></div>
+    </div>
+    <p data-i18n="subtitle"></p>
+    <div class="masthead-rule" aria-hidden="true"></div>
+  </header>
+
+  <!-- Shown only while today has no entry -->
+  <div class="reminder" id="reminder" role="status" hidden>
+    <p id="reminder-text"></p>
+    <button class="btn" id="reminder-btn" type="button" data-i18n="reminderBtn"></button>
+  </div>
+
+  <div class="layout">
+    <!-- Left: calendar -->
+    <section class="panel" data-i18n-aria="calendarLabel">
+      <div class="cal-head">
+        <button class="nav-btn" id="prev" data-i18n-aria="prevMonth">‹</button>
+        <h2 id="month-title"></h2>
+        <button class="nav-btn" id="next" data-i18n-aria="nextMonth">›</button>
+      </div>
+      <div class="calendar" id="calendar"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+
+    <!-- Right: entry form + statistics -->
+    <div>
+      <section class="panel" data-i18n-aria="entryLabel">
+        <h2 id="entry-title"></h2>
+        <div class="moods" id="moods" role="group" data-i18n-aria="moodGroup"></div>
+        <div class="field-title" data-i18n="tagsLabel"></div>
+        <div class="tags" id="tags" role="group" data-i18n-aria="tagsAria"></div>
+        <label class="field" for="note" data-i18n="noteLabel"></label>
+        <textarea id="note" data-i18n-placeholder="notePlaceholder"></textarea>
+        <div class="actions">
+          <button class="btn" id="save" disabled data-i18n="save"></button>
+          <button class="btn ghost" id="delete" hidden data-i18n="delete"></button>
+          <span class="status" id="status" role="status" aria-live="polite"></span>
+        </div>
+      </section>
+
+      <section class="panel" data-i18n-aria="statsLabel">
+        <h2 data-i18n="statsTitle"></h2>
+        <div class="stats">
+          <div class="stat"><b id="st-days">0</b><small data-i18n="statDays"></small></div>
+          <div class="stat"><b id="st-avg">–</b><small data-i18n="statAvg"></small></div>
+          <div class="stat"><b id="st-streak">0</b><small data-i18n="statStreak"></small></div>
+        </div>
+        <div class="bars" id="bars"></div>
+      </section>
+
+      <section class="panel" data-i18n-aria="chartTitle">
+        <h2 data-i18n="chartTitle"></h2>
+        <div class="chart-wrap" id="trend-wrap">
+          <canvas id="trend-chart" role="img" data-i18n-aria="chartAria"></canvas>
+        </div>
+        <p class="chart-empty" id="trend-empty" hidden></p>
+      </section>
+
+      <section class="panel" data-i18n-aria="weekdayTitle">
+        <h2 data-i18n="weekdayTitle"></h2>
+        <div class="chart-wrap" id="weekday-wrap">
+          <canvas id="weekday-chart" role="img" data-i18n-aria="weekdayAria"></canvas>
+        </div>
+        <p class="chart-empty" id="weekday-empty" hidden></p>
+      </section>
+
+      <section class="panel" data-i18n-aria="insightTitle">
+        <h2 data-i18n="insightTitle"></h2>
+        <p class="chart-empty insight-hint" data-i18n="insightHint"></p>
+        <div class="bars" id="tag-insights"></div>
+        <p class="chart-empty" id="insight-empty" hidden></p>
+      </section>
+    </div>
+  </div>
+
+  <!-- Yearly heatmap -->
+  <section class="panel heat-panel" data-i18n-aria="heatAria">
+    <div class="cal-head">
+      <button class="nav-btn" id="heat-prev" type="button" data-i18n-aria="heatPrev">‹</button>
+      <h2 id="heat-title"></h2>
+      <button class="nav-btn" id="heat-next" type="button" data-i18n-aria="heatNext">›</button>
+    </div>
+    <div class="heat-scroll"><div class="heat-wrap" id="heatmap" role="img"></div></div>
+    <div class="legend" id="heat-legend"></div>
+  </section>
+
+  <!-- All entries: search + filter -->
+  <section class="panel history" data-i18n-aria="historyTitle">
+    <h2 data-i18n="historyTitle"></h2>
+    <div class="data-actions">
+      <button class="btn ghost" id="export-btn" type="button" data-i18n="exportBtn"></button>
+      <button class="btn ghost" id="import-btn" type="button" data-i18n="importBtn"></button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+      <span class="status" id="data-status" role="status" aria-live="polite"></span>
+    </div>
+    <div class="filters">
+      <input type="search" id="search" data-i18n-placeholder="searchPlaceholder" data-i18n-aria="searchLabel">
+      <select id="mood-filter" data-i18n-aria="filterLabel"></select>
+      <select id="tag-filter" data-i18n-aria="tagFilterLabel"></select>
+    </div>
+    <p class="history-count" id="history-count"></p>
+    <p class="chart-empty" id="history-empty" hidden></p>
+    <ul class="entries" id="entries"></ul>
+  </section>
+</div>
+
+<!-- Chart.js: the local copy (chart.umd.js, next to this file) works offline -->
+<script src="chart.umd.js"></script>
+<script>
+  // If the local file is missing (for example only index.html was copied), use the internet copy instead
+  if (typeof Chart === "undefined") {
+    document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"><\/script>');
+  }
+</script>
+<script>
+/* ===== 1. Translations ===== */
+// To add a new language, copy one block and translate the values.
+const I18N = {
+  mn: {
+    pageTitle: "Mood tracker",
+    appTitle: "Mood tracker",
+    subtitle: "Өдөр бүрийн сэтгэл санаагаа тэмдэглээд, сарынхаа дүр зургийг хар.",
+    calendarLabel: "Календарь",
+    prevMonth: "Өмнөх сар",
+    nextMonth: "Дараах сар",
+    entryLabel: "Тэмдэглэл оруулах",
+    moodGroup: "Сэтгэл санааны түвшин",
+    noteLabel: "Тэмдэглэл (заавал биш)",
+    notePlaceholder: "Өнөөдөр юу болсон бэ?",
+    save: "Хадгалах",
+    delete: "Устгах",
+    statsLabel: "Статистик",
+    statsTitle: "Энэ сарын статистик",
+    statDays: "тэмдэглэсэн өдөр",
+    statAvg: "дундаж түвшин",
+    statStreak: "дараалсан өдөр",
+    moodLabels: ["Маш муу", "Муу", "Дунд", "Сайн", "Маш сайн"],
+    weekdays: ["Да", "Мя", "Лх", "Пү", "Ба", "Бя", "Ня"], // Monday first
+    notMarked: "тэмдэглээгүй",
+    todayQuestion: "Өнөөдөр хэрхэн байна?",
+    otherQuestion: date => `${date} хэрхэн байсан бэ?`,
+    monthTitle: (y, m) => `${y} · ${m + 1}-р сар`,
+    prettyDate: (y, m, d) => `${y} оны ${m}-р сарын ${d}`,
+    saved: "Хадгаллаа",
+    deleted: "Устгалаа",
+    saveFail: "Хадгалж чадсангүй (хөтчийн санах ой хаалттай байж магадгүй)",
+    deleteFail: "Устгаж чадсангүй",
+    chartTitle: "Энэ сарын сэтгэл санааны график",
+    chartAria: "Сарын сэтгэл санааны шугаман график",
+    weekdayTitle: "Гараг бүрийн дундаж (бүх хугацаа)",
+    weekdayAria: "Гарагийн дундаж сэтгэл санааны баганан график",
+    chartEmpty: "Тэмдэглэл хараахан алга. Өдрөө сонгоод сэтгэл санаагаа бүртгээрэй.",
+    chartOffline: "График харуулахад интернэт холболт хэрэгтэй (Chart.js ачаалагдсангүй).",
+    moodLevel: "Сэтгэл санаа",
+    avgLabel: "Дундаж",
+    historyTitle: "Бүх тэмдэглэл",
+    searchPlaceholder: "Тэмдэглэлээс хайх...",
+    searchLabel: "Тэмдэглэлээс хайх",
+    filterLabel: "Сэтгэл санаагаар шүүх",
+    allMoods: "Бүх түвшин",
+    noMatches: "Тохирох тэмдэглэл олдсонгүй.",
+    noNote: "(тэмдэглэл бичээгүй)",
+    resultCount: n => `${n} тэмдэглэл`,
+    exportBtn: "Export (JSON)",
+    importBtn: "Import (JSON)",
+    exportEmpty: "Экспортлох тэмдэглэл алга.",
+    exportDone: n => `${n} тэмдэглэлийг файлд хадгаллаа`,
+    importDone: (n, skipped) => `${n} тэмдэглэл оруулсан` + (skipped ? `, ${skipped} буруу бичлэгийг алгассан` : ""),
+    importError: "Файлыг уншиж чадсангүй. Зөв JSON файл эсэхийг шалгана уу.",
+    importCancelled: "Оруулахаас татгалзлаа.",
+    overwriteConfirm: n => `${n} өдрийн одоогийн тэмдэглэл файлын утгаар солигдоно. Үргэлжлүүлэх үү?`,
+    tagsLabel: "Юу нөлөөлсөн бэ? (заавал биш)",
+    tagsAria: "Нөлөөлсөн зүйлс",
+    tagNames: { school: "Сургууль", sleep: "Унтлага", sport: "Спорт", friends: "Найз нөхөд", family: "Гэр бүл", work: "Ажил" },
+    tagFilterLabel: "Тэмдгээр шүүх",
+    allTags: "Бүх тэмдэг",
+    insightTitle: "Юу сэтгэл санаанд нөлөөлж байна вэ?",
+    insightHint: "Тухайн тэмдэгтэй өдрүүдийн дундаж сэтгэл санаа (хажууд нь тэмдэглэлийн тоо).",
+    insightEmpty: "Тэмдэглэл хийхдээ тэмдэг сонговол энд харагдана.",
+    allDays: "Бүх өдөр",
+    heatSummary: (n, y) => `${y} онд ${n} өдөр тэмдэглэсэн`,
+    heatAria: "Жилийн heatmap",
+    heatPrev: "Өмнөх жил",
+    heatNext: "Дараах жил",
+    monthShort: ["1-р", "2-р", "3-р", "4-р", "5-р", "6-р", "7-р", "8-р", "9-р", "10-р", "11-р", "12-р"],
+    reminderText: "Өнөөдөр сэтгэл санаагаа хараахан тэмдэглээгүй байна.",
+    reminderStreak: n => `Өнөөдөр тэмдэглээд ${n} өдрийн дарааллаа үргэлжлүүлээрэй.`,
+    reminderBtn: "Одоо тэмдэглэх",
+    langGroup: "Хэл"
+  },
+  en: {
+    pageTitle: "Mood tracker",
+    appTitle: "Mood tracker",
+    subtitle: "Log how you feel each day and see the shape of your month.",
+    calendarLabel: "Calendar",
+    prevMonth: "Previous month",
+    nextMonth: "Next month",
+    entryLabel: "Add an entry",
+    moodGroup: "Mood level",
+    noteLabel: "Note (optional)",
+    notePlaceholder: "What happened today?",
+    save: "Save",
+    delete: "Delete",
+    statsLabel: "Statistics",
+    statsTitle: "This month",
+    statDays: "days logged",
+    statAvg: "average mood",
+    statStreak: "day streak",
+    moodLabels: ["Awful", "Bad", "Okay", "Good", "Great"],
+    weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], // Monday first
+    notMarked: "not logged",
+    todayQuestion: "How are you today?",
+    otherQuestion: date => `How was ${date}?`,
+    monthTitle: (y, m) => `${EN_MONTHS[m]} ${y}`,
+    prettyDate: (y, m, d) => `${EN_MONTHS[m - 1]} ${d}, ${y}`,
+    saved: "Saved",
+    deleted: "Deleted",
+    saveFail: "Could not save (browser storage may be blocked)",
+    deleteFail: "Could not delete",
+    chartTitle: "Mood trend this month",
+    chartAria: "Line chart of daily mood this month",
+    weekdayTitle: "Average mood by weekday (all time)",
+    weekdayAria: "Bar chart of average mood for each weekday",
+    chartEmpty: "No entries yet. Pick a day and log your mood.",
+    chartOffline: "Charts need an internet connection (Chart.js did not load).",
+    moodLevel: "Mood",
+    avgLabel: "Average",
+    historyTitle: "All entries",
+    searchPlaceholder: "Search notes...",
+    searchLabel: "Search notes",
+    filterLabel: "Filter by mood",
+    allMoods: "All moods",
+    noMatches: "No matching entries.",
+    noNote: "(no note)",
+    resultCount: n => `${n} ${n === 1 ? "entry" : "entries"}`,
+    exportBtn: "Export (JSON)",
+    importBtn: "Import (JSON)",
+    exportEmpty: "There are no entries to export.",
+    exportDone: n => `Saved ${n} ${n === 1 ? "entry" : "entries"} to a file`,
+    importDone: (n, skipped) => `Imported ${n} ${n === 1 ? "entry" : "entries"}` + (skipped ? `, skipped ${skipped} invalid` : ""),
+    importError: "Could not read the file. Please check that it is a valid JSON export.",
+    importCancelled: "Import cancelled.",
+    overwriteConfirm: n => `${n} existing ${n === 1 ? "day" : "days"} will be replaced by the file's values. Continue?`,
+    tagsLabel: "What affected your day? (optional)",
+    tagsAria: "Factors",
+    tagNames: { school: "School", sleep: "Sleep", sport: "Exercise", friends: "Friends", family: "Family", work: "Work" },
+    tagFilterLabel: "Filter by tag",
+    allTags: "All tags",
+    insightTitle: "What affects your mood?",
+    insightHint: "Average mood on days with each tag (the number is how many entries).",
+    insightEmpty: "Pick tags when you log a day and they will show up here.",
+    allDays: "All days",
+    heatSummary: (n, y) => `${n} ${n === 1 ? "day" : "days"} logged in ${y}`,
+    heatAria: "Yearly heatmap",
+    heatPrev: "Previous year",
+    heatNext: "Next year",
+    monthShort: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    reminderText: "You have not logged your mood today yet.",
+    reminderStreak: n => `Log today to keep your ${n}-day streak going.`,
+    reminderBtn: "Log now",
+    langGroup: "Language"
+  },
+  ko: {
+    pageTitle: "무드 트래커",
+    appTitle: "무드 트래커",
+    subtitle: "하루의 기분을 기록하고, 한 달의 흐름을 한눈에 확인해 보세요.",
+    calendarLabel: "달력",
+    prevMonth: "이전 달",
+    nextMonth: "다음 달",
+    entryLabel: "기록 입력",
+    moodGroup: "기분 단계",
+    noteLabel: "메모 (선택)",
+    notePlaceholder: "오늘은 어떤 일이 있었나요?",
+    save: "저장",
+    delete: "삭제",
+    statsLabel: "통계",
+    statsTitle: "이번 달 통계",
+    statDays: "기록한 날",
+    statAvg: "평균 기분",
+    statStreak: "연속 기록일",
+    moodLabels: ["매우 나쁨", "나쁨", "보통", "좋음", "매우 좋음"],
+    weekdays: ["월", "화", "수", "목", "금", "토", "일"], // Monday first
+    notMarked: "기록 없음",
+    todayQuestion: "오늘 기분은 어떤가요?",
+    otherQuestion: date => `${date}의 기분은 어땠나요?`,
+    monthTitle: (y, m) => `${y}년 ${m + 1}월`,
+    prettyDate: (y, m, d) => `${y}년 ${m}월 ${d}일`,
+    saved: "저장했어요",
+    deleted: "삭제했어요",
+    saveFail: "저장하지 못했어요 (브라우저 저장소가 막혀 있을 수 있어요)",
+    deleteFail: "삭제하지 못했어요",
+    chartTitle: "이번 달 기분 변화",
+    chartAria: "이번 달 일별 기분 꺾은선 그래프",
+    weekdayTitle: "요일별 평균 기분 (전체 기간)",
+    weekdayAria: "요일별 평균 기분 막대 그래프",
+    chartEmpty: "아직 기록이 없어요. 날짜를 골라 기분을 기록해 보세요.",
+    chartOffline: "그래프를 보려면 인터넷 연결이 필요해요 (Chart.js를 불러오지 못했어요).",
+    moodLevel: "기분",
+    avgLabel: "평균",
+    historyTitle: "전체 기록",
+    searchPlaceholder: "메모 검색...",
+    searchLabel: "메모 검색",
+    filterLabel: "기분으로 필터",
+    allMoods: "모든 단계",
+    noMatches: "조건에 맞는 기록이 없어요.",
+    noNote: "(메모 없음)",
+    resultCount: n => `${n}개의 기록`,
+    exportBtn: "내보내기 (JSON)",
+    importBtn: "불러오기 (JSON)",
+    exportEmpty: "내보낼 기록이 없어요.",
+    exportDone: n => `기록 ${n}개를 파일로 저장했어요`,
+    importDone: (n, skipped) => `기록 ${n}개를 불러왔어요` + (skipped ? `, 잘못된 항목 ${skipped}개는 건너뛰었어요` : ""),
+    importError: "파일을 읽을 수 없어요. 올바른 JSON 백업 파일인지 확인해 주세요.",
+    importCancelled: "불러오기를 취소했어요.",
+    overwriteConfirm: n => `${n}일의 기존 기록이 파일의 내용으로 바뀝니다. 계속할까요?`,
+    tagsLabel: "무엇이 영향을 줬나요? (선택)",
+    tagsAria: "영향을 준 요소",
+    tagNames: { school: "학교", sleep: "수면", sport: "운동", friends: "친구", family: "가족", work: "일" },
+    tagFilterLabel: "태그로 필터",
+    allTags: "모든 태그",
+    insightTitle: "무엇이 기분에 영향을 줄까요?",
+    insightHint: "태그가 있는 날의 평균 기분이에요 (옆 숫자는 기록 수).",
+    insightEmpty: "기록할 때 태그를 고르면 여기에 나타나요.",
+    allDays: "전체",
+    heatSummary: (n, y) => `${y}년에 ${n}일 기록했어요`,
+    heatAria: "연간 히트맵",
+    heatPrev: "이전 해",
+    heatNext: "다음 해",
+    monthShort: ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"],
+    reminderText: "오늘 기분을 아직 기록하지 않았어요.",
+    reminderStreak: n => `오늘 기록하면 ${n}일 연속 기록을 이어갈 수 있어요.`,
+    reminderBtn: "지금 기록하기",
+    langGroup: "언어"
+  }
+};
+const EN_MONTHS = ["January", "February", "March", "April", "May", "June",
+                   "July", "August", "September", "October", "November", "December"];
+
+/* ===== 2. Constants ===== */
+const MOODS = [
+  { value: 1, face: "😢", color: "var(--m1)" },
+  { value: 2, face: "😕", color: "var(--m2)" },
+  { value: 3, face: "😐", color: "var(--m3)" },
+  { value: 4, face: "🙂", color: "var(--m4)" },
+  { value: 5, face: "😄", color: "var(--m5)" }
+];
+// Tags (what affected the day). The id is saved in the data; the name comes from I18N.
+const TAGS = [
+  { id: "school",  icon: "📚" },
+  { id: "sleep",   icon: "😴" },
+  { id: "sport",   icon: "🏃" },
+  { id: "friends", icon: "👥" },
+  { id: "family",  icon: "🏠" },
+  { id: "work",    icon: "💼" }
+];
+const TAG_IDS = TAGS.map(tg => tg.id);
+const TAG_BY_ID = Object.fromEntries(TAGS.map(tg => [tg.id, tg]));
+// Old entries (saved before tags existed) have no tags field, so always read tags through this
+const tagsOf = entry => (Array.isArray(entry.tags) ? entry.tags.filter(id => TAG_IDS.includes(id)) : []);
+
+const STORAGE_KEY = "moods";
+const LANG_KEY = "lang";
+
+/* ===== 3. Language state ===== */
+function loadLang() {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    return I18N[saved] ? saved : "mn";
+  } catch (e) {
+    return "mn";
+  }
+}
+let lang = loadLang();
+const t = () => I18N[lang]; // shortcut: t().save, t().moodLabels ...
+
+/* ===== 4. Saving and loading mood data ===== */
+// { "2026-11-03": { mood: 4, note: "Nice day" } }
+async function loadMoods() {
+    const response = await fetch("/api/moods");
+
+    if (!response.ok) {
+        throw new Error("Data loading failed");
+    }
+
+    return await response.json();
+}
+async function persist() {
+    try {
+        const response = await fetch("/api/moods", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(moods)
+        });
+
+        return response.ok;
+
+    } catch (e) {
+        console.error(e);
+        return false;
+    }
+}
+
+/* ===== 5. Date helpers ===== */
+const pad = n => String(n).padStart(2, "0");
+// toISOString() uses UTC, so the date can be off by one in the evening.
+// We build the key from local time instead.
+const keyOf = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const dateKey = date => keyOf(date.getFullYear(), date.getMonth(), date.getDate());
+const todayKey = () => dateKey(new Date());
+
+function prettyDate(key) {
+  const [y, m, d] = key.split("-").map(Number);
+  return t().prettyDate(y, m, d);
+}
+
+/* ===== 6. State ===== */
+  let moods = {};
+let viewYear = new Date().getFullYear();
+let viewMonth = new Date().getMonth(); // 0-11
+let selectedKey = todayKey();
+let pickedMood = null;
+let pickedTags = new Set();
+let heatYear = new Date().getFullYear();
+
+/* ===== 7. Elements ===== */
+const $ = id => document.getElementById(id);
+const calendarEl = $("calendar");
+const moodsEl = $("moods");
+const noteEl = $("note");
+const saveBtn = $("save");
+const deleteBtn = $("delete");
+const statusEl = $("status");
+
+/* ===== 8. Create mood buttons (once) ===== */
+MOODS.forEach(m => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "mood-btn";
+  btn.dataset.mood = m.value;
+  btn.setAttribute("aria-pressed", "false");
+  btn.innerHTML = `<span class="face">${m.face}</span><span class="label"></span>`;
+  btn.addEventListener("click", () => {
+    pickedMood = m.value;
+    statusEl.textContent = "";
+    renderEntry();
+  });
+  moodsEl.appendChild(btn);
+});
+
+/* ===== 8b. Create tag buttons (once) ===== */
+TAGS.forEach(tg => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "tag-btn";
+  btn.dataset.tag = tg.id;
+  btn.setAttribute("aria-pressed", "false");
+  btn.innerHTML = `<span aria-hidden="true">${tg.icon}</span><span class="tag-name"></span>`;
+  btn.addEventListener("click", () => {
+    // Click again to un-select
+    if (pickedTags.has(tg.id)) pickedTags.delete(tg.id);
+    else pickedTags.add(tg.id);
+    statusEl.textContent = "";
+    renderEntry();
+  });
+  $("tags").appendChild(btn);
+});
+
+/* ===== 9. Apply the current language to the whole page ===== */
+function applyLang() {
+  const L = t();
+  document.documentElement.lang = lang;
+  document.title = L.pageTitle;
+
+  // Static text: <h1 data-i18n="appTitle"></h1>
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    el.textContent = L[el.dataset.i18n];
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+    el.placeholder = L[el.dataset.i18nPlaceholder];
+  });
+  document.querySelectorAll("[data-i18n-aria]").forEach(el => {
+    el.setAttribute("aria-label", L[el.dataset.i18nAria]);
+  });
+
+  // Language buttons: mark the current one
+  $("lang-switch").querySelectorAll("button").forEach(btn => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.lang === lang));
+  });
+
+  // Mood button labels
+  moodsEl.querySelectorAll(".mood-btn").forEach((btn, i) => {
+    btn.querySelector(".label").textContent = L.moodLabels[i];
+  });
+
+  // Legend
+  $("legend").innerHTML = MOODS
+    .map((m, i) => `<span><i style="background:${m.color}"></i>${L.moodLabels[i]}</span>`)
+    .join("");
+
+  $("heat-legend").innerHTML = $("legend").innerHTML;
+
+  // Tag button names and the tag filter dropdown
+  $("tags").querySelectorAll(".tag-btn").forEach(btn => {
+    btn.querySelector(".tag-name").textContent = L.tagNames[btn.dataset.tag];
+  });
+  const tagFilter = $("tag-filter");
+  const currentTag = tagFilter.value;
+  tagFilter.innerHTML = `<option value="">${L.allTags}</option>` +
+    TAGS.map(tg => `<option value="${tg.id}">${tg.icon} ${L.tagNames[tg.id]}</option>`).join("");
+  tagFilter.value = currentTag;
+
+  // Mood filter dropdown (keep the current choice when the language changes)
+  const filter = $("mood-filter");
+  const currentFilter = filter.value;
+  filter.innerHTML = `<option value="">${L.allMoods}</option>` +
+    MOODS.map((m, i) => `<option value="${m.value}">${m.face} ${L.moodLabels[i]}</option>`).join("");
+  filter.value = currentFilter;
+
+  statusEl.textContent = "";
+  $("data-status").textContent = "";
+  refresh();
+}
+
+/* ===== 9b. Language buttons ===== */
+// To add a language: add a block to I18N and one entry here.
+const LANGUAGES = [
+  { code: "mn", short: "МН", name: "Монгол" },
+  { code: "en", short: "EN", name: "English" },
+  { code: "ko", short: "한",  name: "한국어" }
+];
+LANGUAGES.forEach(l => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.dataset.lang = l.code;
+  btn.textContent = l.short;
+  btn.title = l.name;
+  btn.setAttribute("aria-label", l.name);
+  btn.setAttribute("aria-pressed", "false");
+  btn.addEventListener("click", () => {
+    if (lang === l.code) return;
+    lang = l.code;
+    try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* ignore */ }
+    applyLang();
+  });
+  $("lang-switch").appendChild(btn);
+});
+
+/* ===== 10. Draw the calendar ===== */
+function renderCalendar() {
+  const L = t();
+  $("month-title").textContent = L.monthTitle(viewYear, viewMonth);
+  calendarEl.innerHTML = "";
+
+  L.weekdays.forEach(w => {
+    const el = document.createElement("div");
+    el.className = "dow";
+    el.textContent = w;
+    calendarEl.appendChild(el);
+  });
+
+  // Weekday of the 1st (Monday = 0)
+  const offset = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const today = todayKey();
+
+  for (let i = 0; i < offset; i++) {
+    const blank = document.createElement("div");
+    blank.className = "day blank";
+    calendarEl.appendChild(blank);
+  }
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = keyOf(viewYear, viewMonth, d);
+    const entry = moods[key];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "day";
+    btn.textContent = d;
+    if (entry) btn.dataset.mood = entry.mood;
+    if (key === today) btn.classList.add("today");
+    if (key === selectedKey) btn.classList.add("selected");
+    if (key > today) btn.disabled = true; // future days are locked
+    const moodLabel = entry ? L.moodLabels[entry.mood - 1] : L.notMarked;
+    btn.setAttribute("aria-label", `${prettyDate(key)}: ${moodLabel}`);
+    btn.addEventListener("click", () => selectDay(key));
+    calendarEl.appendChild(btn);
+  }
+}
+
+/* ===== 11. Select a day and update the form ===== */
+function selectDay(key) {
+  selectedKey = key;
+  pickedMood = moods[key] ? moods[key].mood : null;
+  pickedTags = new Set(moods[key] ? tagsOf(moods[key]) : []);
+  noteEl.value = moods[key] ? moods[key].note : "";
+  statusEl.textContent = "";
+  renderCalendar();
+  renderEntry();
+}
+
+function renderEntry() {
+  const L = t();
+  $("entry-title").textContent = selectedKey === todayKey()
+    ? L.todayQuestion
+    : L.otherQuestion(prettyDate(selectedKey));
+
+  moodsEl.querySelectorAll(".mood-btn").forEach(btn => {
+    btn.setAttribute("aria-pressed", String(Number(btn.dataset.mood) === pickedMood));
+  });
+  $("tags").querySelectorAll(".tag-btn").forEach(btn => {
+    btn.setAttribute("aria-pressed", String(pickedTags.has(btn.dataset.tag)));
+  });
+  saveBtn.disabled = pickedMood === null;
+  deleteBtn.hidden = !moods[selectedKey];
+}
+
+/* ===== 12. Save and delete ===== */
+saveBtn.addEventListener("click", async () => {
+  if (pickedMood === null) return;
+  moods[selectedKey] = {
+    mood: pickedMood,
+    note: noteEl.value.trim(),
+    tags: TAG_IDS.filter(id => pickedTags.has(id)) // keep a stable order
+  };
+  statusEl.textContent = await persist() ? t().saved : t().saveFail;
+  renderCalendar();
+  renderEntry();
+  renderStats();
+  renderHistory();
+});
+
+deleteBtn.addEventListener("click", async () => {
+  delete moods[selectedKey];
+  pickedMood = null;
+  pickedTags = new Set();
+  noteEl.value = "";
+  statusEl.textContent = await persist() ? t().deleted : t().deleteFail;
+  renderCalendar();
+  renderEntry();
+  renderStats();
+  renderHistory();
+});
+
+/* ===== 13. Change month ===== */
+$("prev").addEventListener("click", () => {
+  viewMonth--;
+  if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+  renderCalendar();
+  renderStats();
+});
+$("next").addEventListener("click", () => {
+  viewMonth++;
+  if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+  renderCalendar();
+  renderStats();
+});
+
+/* ===== 14. Statistics ===== */
+function currentStreak() {
+  // If today is empty, start counting from yesterday
+  const cursor = new Date();
+  if (!moods[dateKey(cursor)]) cursor.setDate(cursor.getDate() - 1);
+  let count = 0;
+  while (moods[dateKey(cursor)]) {
+    count++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return count;
+}
+
+function renderStats() {
+  const prefix = `${viewYear}-${pad(viewMonth + 1)}-`;
+  const entries = Object.entries(moods).filter(([k]) => k.startsWith(prefix)).map(([, v]) => v);
+  const counts = [0, 0, 0, 0, 0];
+  entries.forEach(e => counts[e.mood - 1]++);
+
+  const total = entries.length;
+  const avg = total ? entries.reduce((s, e) => s + e.mood, 0) / total : null;
+
+  $("st-days").textContent = total;
+  $("st-avg").textContent = avg === null ? "–" : avg.toFixed(1);
+  $("st-streak").textContent = currentStreak();
+
+  const max = Math.max(1, ...counts);
+  $("bars").innerHTML = MOODS.map((m, i) => `
+    <div class="bar-row">
+      <span aria-hidden="true">${m.face}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${(counts[i] / max) * 100}%; background:${m.color}"></div></div>
+      <span>${counts[i]}</span>
+    </div>`).join("");
+
+  renderCharts();
+  renderTagInsights();
+  renderHeatmap();
+  renderReminder();
+}
+
+/* ===== 15. Charts (Chart.js) ===== */
+const charts = {}; // keeps chart objects so we can destroy and redraw them
+
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function showChartState(prefix, hasData, message) {
+  $(prefix + "-wrap").hidden = !hasData;
+  const empty = $(prefix + "-empty");
+  empty.hidden = hasData;
+  empty.textContent = hasData ? "" : message;
+}
+
+function renderCharts() {
+  const L = t();
+
+  // If the Chart.js file could not be loaded (offline), show a message instead
+  if (typeof Chart === "undefined") {
+    showChartState("trend", false, L.chartOffline);
+    showChartState("weekday", false, L.chartOffline);
+    return;
+  }
+
+  // Read the current theme colors from CSS so charts match light/dark mode
+  const moodColors = [1, 2, 3, 4, 5].map(i => cssVar("--m" + i));
+  const ink = cssVar("--ink");
+  const muted = cssVar("--muted");
+  const grid = cssVar("--line");
+  Chart.defaults.color = muted;
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+
+  /* --- Chart 1: daily mood of the month you are viewing (line) --- */
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const labels = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+  const values = labels.map(d => {
+    const entry = moods[keyOf(viewYear, viewMonth, d)];
+    return entry ? entry.mood : null; // null = gap in the line
+  });
+  const hasMonthData = values.some(v => v !== null);
+  showChartState("trend", hasMonthData, L.chartEmpty);
+
+  if (charts.trend) charts.trend.destroy();
+  if (hasMonthData) {
+    charts.trend = new Chart($("trend-chart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          label: L.moodLevel,
+          data: values,
+          spanGaps: true,
+          borderColor: ink,
+          borderWidth: 2,
+          tension: 0.3,
+          pointRadius: 5,
+          pointBackgroundColor: c => (c.raw ? moodColors[c.raw - 1] : "transparent"),
+          pointBorderColor: ink
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: items => prettyDate(keyOf(viewYear, viewMonth, items[0].parsed.x + 1)),
+              label: c => `${L.moodLabels[c.parsed.y - 1]} (${c.parsed.y})`
+            }
+          }
+        },
+        scales: {
+          y: {
+            min: 1, max: 5,
+            ticks: { stepSize: 1, callback: v => L.moodLabels[v - 1] },
+            grid: { color: grid }
+          },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  /* --- Chart 2: average mood for each weekday, all entries (bar) --- */
+  const sums = [0, 0, 0, 0, 0, 0, 0];
+  const counts = [0, 0, 0, 0, 0, 0, 0];
+  Object.entries(moods).forEach(([key, entry]) => {
+    const [y, m, d] = key.split("-").map(Number);
+    const wd = (new Date(y, m - 1, d).getDay() + 6) % 7; // Monday = 0
+    sums[wd] += entry.mood;
+    counts[wd]++;
+  });
+  const averages = sums.map((s, i) => (counts[i] ? s / counts[i] : null));
+  const hasAnyData = counts.some(c => c > 0);
+  showChartState("weekday", hasAnyData, L.chartEmpty);
+
+  if (charts.weekday) charts.weekday.destroy();
+  if (hasAnyData) {
+    charts.weekday = new Chart($("weekday-chart"), {
+      type: "bar",
+      data: {
+        labels: L.weekdays,
+        datasets: [{
+          label: L.avgLabel,
+          data: averages,
+          borderRadius: 6,
+          backgroundColor: averages.map(a => (a ? moodColors[Math.round(a) - 1] : "transparent"))
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: c => `${L.avgLabel}: ${c.parsed.y.toFixed(1)} (${counts[c.dataIndex]})`
+            }
+          }
+        },
+        scales: {
+          y: { min: 0, max: 5, ticks: { stepSize: 1 }, grid: { color: grid } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+}
+
+// Redraw charts when the system switches between light and dark mode
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderCharts);
+
+/* ===== 16. History list: search + filter ===== */
+function renderHistory() {
+  const L = t();
+  const query = $("search").value.trim().toLowerCase();
+  const moodFilter = $("mood-filter").value; // "" = all, otherwise "1".."5"
+  const tagFilter = $("tag-filter").value;   // "" = all, otherwise a tag id
+
+  // ISO dates ("2026-11-03") sort correctly as plain text. Reverse = newest first.
+  const matches = Object.keys(moods).sort().reverse().filter(key => {
+    const entry = moods[key];
+    if (moodFilter && String(entry.mood) !== moodFilter) return false;
+    if (tagFilter && !tagsOf(entry).includes(tagFilter)) return false;
+    if (query && !entry.note.toLowerCase().includes(query)) return false;
+    return true;
+  });
+
+  $("history-count").textContent = L.resultCount(matches.length);
+  const empty = $("history-empty");
+  empty.hidden = matches.length > 0;
+  empty.textContent = matches.length > 0 ? "" : L.noMatches;
+
+  const list = $("entries");
+  list.innerHTML = "";
+  matches.forEach(key => {
+    const entry = moods[key];
+    const mood = MOODS[entry.mood - 1];
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "entry";
+    btn.dataset.mood = entry.mood;
+
+    // textContent (not innerHTML) so notes are always shown as plain text
+    const date = document.createElement("span");
+    date.className = "entry-date";
+    date.textContent = prettyDate(key);
+
+    const moodEl = document.createElement("span");
+    moodEl.className = "entry-mood";
+    moodEl.textContent = `${mood.face} ${L.moodLabels[entry.mood - 1]}`;
+
+    const note = document.createElement("span");
+    note.className = "entry-note";
+    note.textContent = entry.note || L.noNote;
+
+    btn.append(date, moodEl, note);
+
+    const entryTags = tagsOf(entry);
+    if (entryTags.length) {
+      const tagsEl = document.createElement("span");
+      tagsEl.className = "entry-tags";
+      entryTags.forEach(id => {
+        const chip = document.createElement("span");
+        chip.className = "entry-tag";
+        chip.textContent = `${TAG_BY_ID[id].icon} ${L.tagNames[id]}`;
+        tagsEl.appendChild(chip);
+      });
+      btn.appendChild(tagsEl);
+    }
+
+    // Clicking an entry jumps to that day in the calendar
+    btn.addEventListener("click", () => {
+      const [y, m] = key.split("-").map(Number);
+      viewYear = y;
+      viewMonth = m - 1;
+      selectDay(key);
+      renderStats();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    const li = document.createElement("li");
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
+}
+
+$("search").addEventListener("input", renderHistory);
+$("mood-filter").addEventListener("change", renderHistory);
+$("tag-filter").addEventListener("change", renderHistory);
+
+/* ===== 16b. Tag insights: average mood for each tag ===== */
+function renderTagInsights() {
+  const L = t();
+  const box = $("tag-insights");
+  const empty = $("insight-empty");
+  box.innerHTML = "";
+
+  const all = Object.values(moods);
+  const rows = TAGS.map(tg => {
+    const withTag = all.filter(e => tagsOf(e).includes(tg.id));
+    const sum = withTag.reduce((total, e) => total + e.mood, 0);
+    return { tg, count: withTag.length, avg: withTag.length ? sum / withTag.length : null };
+  }).filter(r => r.count > 0).sort((a, b) => b.avg - a.avg); // best first
+
+  empty.hidden = rows.length > 0;
+  empty.textContent = rows.length > 0 ? "" : L.insightEmpty;
+  if (rows.length === 0) return;
+
+  const makeRow = (label, avg, count, extraClass) => {
+    const row = document.createElement("div");
+    row.className = "tag-row" + (extraClass ? " " + extraClass : "");
+    const name = document.createElement("span");
+    name.textContent = label;
+    const track = document.createElement("div");
+    track.className = "bar-track";
+    const fill = document.createElement("div");
+    fill.className = "bar-fill";
+    fill.style.width = (avg / 5) * 100 + "%";
+    fill.style.background = MOODS[Math.round(avg) - 1].color;
+    track.appendChild(fill);
+    const value = document.createElement("span");
+    value.textContent = `${avg.toFixed(1)} · ${count}`;
+    row.append(name, track, value);
+    return row;
+  };
+
+  // First row = average of all days, so you can compare each tag against it
+  const overall = all.reduce((total, e) => total + e.mood, 0) / all.length;
+  box.appendChild(makeRow(L.allDays, overall, all.length, "base"));
+  rows.forEach(r => box.appendChild(makeRow(`${r.tg.icon} ${L.tagNames[r.tg.id]}`, r.avg, r.count)));
+}
+
+/* ===== 16b2. Reminder: shown while today has no entry ===== */
+function renderReminder() {
+  const L = t();
+  const missing = !moods[todayKey()];
+  $("reminder").hidden = !missing;
+  if (!missing) return;
+  const streak = currentStreak(); // counts from yesterday when today is empty
+  $("reminder-text").textContent = streak > 0 ? L.reminderStreak(streak) : L.reminderText;
+}
+$("reminder-btn").addEventListener("click", () => goToDay(todayKey()));
+
+/* ===== 16c. Yearly heatmap (one square per day, like GitHub) ===== */
+function goToDay(key) {
+  const [y, m] = key.split("-").map(Number);
+  viewYear = y;
+  viewMonth = m - 1;
+  selectDay(key);
+  renderStats();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderHeatmap() {
+  const L = t();
+  const today = todayKey();
+  const first = new Date(heatYear, 0, 1);
+  const offset = (first.getDay() + 6) % 7; // empty squares before Jan 1 (Monday = 0)
+  const dayCount = Math.round((new Date(heatYear + 1, 0, 1) - first) / 86400000);
+  const weeks = Math.ceil((offset + dayCount) / 7);
+
+  // Row of month names: each name sits above the week that contains the 1st of the month
+  const months = document.createElement("div");
+  months.className = "heat-months";
+  months.style.gridTemplateColumns = `repeat(${weeks}, 14px)`;
+  for (let m = 0; m < 12; m++) {
+    const dayIndex = Math.round((new Date(heatYear, m, 1) - first) / 86400000);
+    const label = document.createElement("span");
+    label.textContent = L.monthShort[m];
+    label.style.gridColumn = Math.floor((offset + dayIndex) / 7) + 1;
+    months.appendChild(label);
+  }
+
+  // The squares: grid-auto-flow: column fills top to bottom, then moves to the next week
+  const grid = document.createElement("div");
+  grid.className = "heat-grid";
+  for (let i = 0; i < offset; i++) {
+    const blank = document.createElement("div");
+    blank.className = "heat-cell blank";
+    grid.appendChild(blank);
+  }
+  let logged = 0;
+  for (let d = 0; d < dayCount; d++) {
+    const key = dateKey(new Date(heatYear, 0, 1 + d));
+    const entry = moods[key];
+    const cell = document.createElement("div");
+    cell.className = "heat-cell";
+    cell.dataset.key = key;
+    if (entry) { cell.dataset.mood = entry.mood; logged++; }
+    if (key > today) cell.classList.add("future");
+    else cell.classList.add("clickable");
+    if (key === today) cell.classList.add("today");
+    cell.title = `${prettyDate(key)}: ${entry ? L.moodLabels[entry.mood - 1] : L.notMarked}`;
+    grid.appendChild(cell);
+  }
+
+  // One click listener for the whole grid (event delegation)
+  grid.addEventListener("click", e => {
+    const cell = e.target.closest(".heat-cell.clickable");
+    if (cell) goToDay(cell.dataset.key);
+  });
+
+  const summary = L.heatSummary(logged, heatYear);
+  $("heat-title").textContent = summary;
+  const wrap = $("heatmap");
+  wrap.setAttribute("aria-label", summary);
+  wrap.innerHTML = "";
+  wrap.append(months, grid);
+
+  $("heat-next").disabled = heatYear >= new Date().getFullYear();
+}
+
+$("heat-prev").addEventListener("click", () => { heatYear--; renderHeatmap(); });
+$("heat-next").addEventListener("click", () => { heatYear++; renderHeatmap(); });
+
+/* ===== 17. Export / Import (JSON backup) ===== */
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isRealDate(key) {
+  const [y, m, d] = key.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d;
+}
+
+function exportData() {
+  const L = t();
+  const status = $("data-status");
+  const count = Object.keys(moods).length;
+  if (count === 0) { status.textContent = L.exportEmpty; return; }
+
+  const payload = { app: "mood-tracker", version: 1, exportedAt: new Date().toISOString(), moods };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+
+  // Trick: click an invisible download link
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `mood-tracker-${todayKey()}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+
+  status.textContent = L.exportDone(count);
+}
+
+// Never trust a file: check every entry before it touches our data
+function parseImport(text) {
+  const data = JSON.parse(text); // throws if the file is not JSON
+  const source = data && typeof data.moods === "object" ? data.moods : data;
+  if (!source || typeof source !== "object" || Array.isArray(source)) throw new Error("bad format");
+
+  const valid = {};
+  let skipped = 0;
+  Object.entries(source).forEach(([key, entry]) => {
+    const mood = entry ? Number(entry.mood) : NaN;
+    if (DATE_RE.test(key) && isRealDate(key) && Number.isInteger(mood) && mood >= 1 && mood <= 5) {
+      valid[key] = {
+        mood,
+        note: typeof entry.note === "string" ? entry.note.slice(0, 2000) : "",
+        tags: tagsOf(entry) // only known tag ids survive
+      };
+    } else {
+      skipped++;
+    }
+  });
+  return { valid, skipped };
+}
+
+function importFile(file) {
+  const L = t();
+  const status = $("data-status");
+  const reader = new FileReader();
+
+  reader.onload = async () => {
+    let parsed;
+    try {
+      parsed = parseImport(reader.result);
+    } catch (e) {
+      status.textContent = L.importError;
+      return;
+    }
+    const keys = Object.keys(parsed.valid);
+    if (keys.length === 0) { status.textContent = L.importError; return; }
+
+    // Ask before replacing entries that already exist and differ
+    const changed = keys.filter(k => moods[k] &&
+      (moods[k].mood !== parsed.valid[k].mood || moods[k].note !== parsed.valid[k].note ||
+       tagsOf(moods[k]).join() !== parsed.valid[k].tags.join())).length;
+    if (changed > 0 && !confirm(L.overwriteConfirm(changed))) {
+      status.textContent = L.importCancelled;
+      return;
+    }
+
+    keys.forEach(k => { moods[k] = parsed.valid[k]; });
+    status.textContent = await persist() ? L.importDone(keys.length, parsed.skipped) : L.saveFail;;
+    selectDay(selectedKey); // reload the form and calendar
+    renderStats();
+    renderHistory();
+  };
+  reader.onerror = () => { status.textContent = L.importError; };
+  reader.readAsText(file);
+}
+
+$("export-btn").addEventListener("click", exportData);
+$("import-btn").addEventListener("click", () => $("import-file").click());
+$("import-file").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (file) importFile(file);
+  e.target.value = ""; // allow choosing the same file again later
+});
+
+/* ===== 18. Redraw everything, then start ===== */
+function refresh() {
+  renderCalendar();
+  renderEntry();
+  renderStats();
+  renderHistory();
+}
+
+async function initializeApp() {
+    try {
+        moods = await loadMoods();
+
+        selectDay(todayKey());
+        applyLang();
+
+    } catch (error) {
+        console.error(error);
+        alert("Failed to load mood data.");
+    }
+}
+
+initializeApp();
+</script>
+<div style="text-align:center; padding:25px;">
+    <p id="accountInfo"></p>
+
+    <button onclick="logout()" style="
+        padding:10px 25px;
+        background:#9c3b2e;
+        color:#fff;
+        border:1px solid #b8a27b;
+        cursor:pointer;
+        font-family:Georgia,serif;
+    ">
+        LOGOUT / 로그아웃
+    </button>
+</div>
+
+<script>
+    async function loadUser() {
+        const response = await fetch("/api/user");
+
+        if (!response.ok) {
+            window.location.href = "/login.html";
+            return;
+        }
+
+        const user = await response.json();
+
+        document.getElementById("accountInfo")
+            .textContent =
+            "User: " + user.username +
+            " | Role: " + user.role;
+    }
+
+    async function logout() {
+        const response = await fetch("/api/logout", {
+            method: "POST"
+        });
+
+        if (response.ok) {
+            window.location.href = "/login.html";
+        }
+    }
+
+    loadUser();
+</script>
+</body>
+</html>
